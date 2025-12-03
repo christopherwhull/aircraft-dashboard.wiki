@@ -27,4 +27,4 @@
 	- [S3 Diagnostics](S3-Diagnostics)
 	- [Release Process](Release-Process)
 
-* **Screenshots**: [Screenshots folder](../screenshots/)
+* **Screenshots**: [Screenshots folder](https://github.com/christopherwhull/aircraft-dashboard/tree/main/docs/screenshots)
