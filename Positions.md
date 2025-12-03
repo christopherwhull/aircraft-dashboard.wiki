@@ -1,4 +1,4 @@
-# Positions Tab
+# Positions (Tab)
 
 Overview: Position statistics and time-series graphs for positions/aircraft/flights.
 

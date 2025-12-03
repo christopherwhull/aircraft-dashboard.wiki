@@ -1,4 +1,4 @@
-# Reception Tab
+# Reception (Tab)
 
 Overview: Reception range visualizations (bearing, altitude, 3D plots).
 

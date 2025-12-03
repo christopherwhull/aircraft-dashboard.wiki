@@ -1,4 +1,4 @@
-# Live Tab
+# Live (Tab)
 
 Overview: Live aircraft tracking and table of currently seen aircraft.
 

@@ -1,4 +1,4 @@
-# Flights Tab
+# Flights (Tab)
 
 Overview: Flights listing and historical flight data.
 

@@ -1,4 +1,4 @@
-# Heatmap Tab
+# Heatmap (Tab)
 
 Overview: Links to the Leaflet heatmap viewer and controls.
 

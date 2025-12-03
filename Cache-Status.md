@@ -1,4 +1,4 @@
-# Cache Status Tab
+# Cache Status (Tab)
 
 Overview: Heatmap cache statistics and management actions.
 
