@@ -11,7 +11,7 @@ Welcome to the project wiki. Start here for an overview and quick links.
 - [Squawk](Squawk) — Squawk lookup and examples
 - [Reception](Reception) — Piaware reception maps
 - [Cache Status](Cache-Status) — Cache & enrichment status
-
+ 
 ## All Pages
 A full list of wiki pages for quick navigation:
 
