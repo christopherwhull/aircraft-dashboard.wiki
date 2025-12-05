@@ -1,5 +1,18 @@
-# API Summary
-# API Summary
+# AirSquawk API Documentation
+
+Complete API reference for the AirSquawk Node.js server. This page documents all HTTP endpoints, WebSocket events, and data formats.
+
+## Overview
+
+**Base URL:** `http://localhost:3002/api`
+
+**Server:** Express.js on port 3002 (configurable)
+
+**Authentication:** None (local network deployment)
+
+**Rate Limiting:** None (configurable in production)
+
+## Quick Reference
 
 This page documents the most commonly used server API endpoints and their basic request/response shapes. Use these examples when calling endpoints directly, writing tests, or asking the AI to modify behavior.
 
@@ -54,17 +67,126 @@ Many endpoints return enriched aircraft fields when the types database or the Op
 
 These appear on flight records, squawk records, and some position-timeseries responses where enrichment is merged.
 
+## WebSocket Events
+
+**Connection:** `ws://localhost:3002`
+
+**Protocol:** Socket.io
+
+### Client → Server Events
+None currently implemented (unidirectional server → client)
+
+### Server → Client Events
+
+#### `live-update`
+Broadcast every 1 second with current aircraft data.
+
+**Payload:**
+```json
+{
+  "aircraft": [
+    {
+      "hex": "a0a644",
+      "flight": "UAL123",
+      "lat": 41.8781,
+      "lon": -87.6298,
+      "alt": 35000,
+      "gs": 450,
+      "track": 270,
+      "squawk": "1200",
+      "timestamp": 1733328000000
+    }
+  ],
+  "timestamp": 1733328000000
+}
+```
+
+#### `new-flight`
+Emitted when a new aircraft is first detected.
+
+**Payload:**
+```json
+{
+  "hex": "a0a644",
+  "callsign": "UAL123",
+  "firstSeen": 1733328000000
+}
+```
+
+#### `flight-ended`
+Emitted when an aircraft is no longer visible (5 minute timeout).
+
+**Payload:**
+```json
+{
+  "hex": "a0a644",
+  "callsign": "UAL123",
+  "duration": 1800000,
+  "lastSeen": 1733329800000
+}
+```
+
 ## Notes for developers
 
 - Prefer the batch endpoints (`/api/flights/batch`, `/api/aircraft/batch`) for UI enrichment to avoid S3 scans or per-marker requests.
 - Use `/api/track` and `positionCache` for short-tail drawing in the client; the endpoint is optimized to read from in-memory cache rather than heavy S3 operations.
 - When adding/changing endpoints, update `lib/api-routes.js`, then update this page and `docs/AI_HELPER.md` so the AI assistant and the wiki stay in sync.
 
-Example: curl the track API for a hex `a0a644` over the last 15 minutes:
+## Example Requests
 
+### curl Examples
+
+**Get current positions:**
+```bash
+curl "http://localhost:3002/api/positions?hours=1" | jq
+```
+
+**Get aircraft track:**
 ```bash
 curl "http://localhost:3002/api/track?hex=a0a644&minutes=15" | jq
 ```
 
-See also: `Cache_Status`, `Heatmap`, and `Positions` wiki pages for more operational tips.
+**Get heatmap data:**
+```bash
+curl "http://localhost:3002/api/heatmap-data?hours=24" | jq
+```
+
+**Batch aircraft lookup:**
+```bash
+curl -X POST http://localhost:3002/api/aircraft/batch \
+  -H "Content-Type: application/json" \
+  -d '{"icao24":["a0a644","abc123"]}' | jq
+```
+
+### JavaScript Examples
+
+**Fetch positions:**
+```javascript
+const response = await fetch('/api/positions?hours=1');
+const positions = await response.json();
+console.log(`Found ${positions.length} aircraft`);
+```
+
+**WebSocket connection:**
+```javascript
+const socket = io('http://localhost:3002');
+
+socket.on('live-update', (data) => {
+    console.log(`Received ${data.aircraft.length} aircraft`);
+    updateMap(data.aircraft);
+});
+
+socket.on('new-flight', (flight) => {
+    console.log(`New flight: ${flight.callsign} (${flight.hex})`);
+});
+```
+
+## See Also
+
+- [Data Flow Architecture](Data-Flow-Architecture) - Complete system data flow
+- [Aircraft Tracker](Aircraft-Tracker) - Data source feeding the API
+- [Tile Server API](Tile-Server-API) - Separate GeoTIFF tile server API
+- [Cache Status](Cache_Status) - Understanding cache behavior
+- [Heatmap Guide](Heatmap) - Heatmap endpoint usage
+- [Positions](Positions) - Position data details
 

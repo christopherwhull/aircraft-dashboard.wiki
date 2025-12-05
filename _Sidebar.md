@@ -1,30 +1,55 @@
-* [Home](Home)
-* Tab: [Live](Live)
-* Tab: [Heatmap](Heatmap)
-* Tab: [Flights](Flights)
-* Tab: [Airlines](Airlines)
-* Tab: [Positions](Positions)
-* Tab: [Squawk](Squawk)
-* Tab: [Reception](Reception)
-* Tab: [Cache Status](Cache-Status)
+## AirSquawk Wiki
 
-* **Home**: [Home](Home)
+* **[Home](Home)**
 
-* **Tabs**
-	- [Live (Tab)](Live)
-	- [Heatmap (Tab)](Heatmap)
-	- [Flights (Tab)](Flights)
-	- [Airlines (Tab)](Airlines)
-	- [Positions (Tab)](Positions)
-	- [Squawk (Tab)](Squawk)
-	- [Reception (Tab)](Reception)
-	- [Cache Status (Tab)](Cache-Status)
+---
 
-* **Other Pages**
-	- [HTML Pages](HTML_PAGES)
-	- [TABS Index](TABS)
-	- [AI Helper](AI-Helper)
-	- [S3 Diagnostics](S3-Diagnostics)
-	- [Release Process](Release-Process)
+### 📡 Architecture & Data Flow
 
-* **Screenshots**: [Screenshots folder](https://github.com/christopherwhull/aircraft-dashboard/tree/main/docs/screenshots)
+* [Data Flow Architecture](Data-Flow-Architecture)
+* [Aircraft Tracker](Aircraft-Tracker)
+* [S3 Storage Strategy](S3-Storage-Strategy)
+
+---
+
+### 🔌 API Reference
+
+* [API Documentation](API)
+* [Tile Server API](Tile-Server-API)
+
+---
+
+### 📊 Dashboard Tabs
+
+* [Live View](Live)
+* [Heatmap](Heatmap)
+* [Flights](Flights)
+* [Airlines](Airlines)
+* [Positions](Positions)
+* [Squawk](Squawk)
+* [Reception](Reception)
+* [Cache Status](Cache-Status)
+* [S3 Diagnostics](S3-Diagnostics)
+* [Types Database](Types_Database)
+
+---
+
+### 📸 Visual Guides
+
+* [Screenshots](Screenshots)
+* [TABS Index](TABS)
+
+---
+
+### 🛠️ Development
+
+* [AI Helper](AI-Helper)
+* [Release Process](Release-Process)
+
+---
+
+### 🔗 External Links
+
+* [GitHub Repository](https://github.com/christopherwhull/aircraft-dashboard)
+* [Configuration Guide](https://github.com/christopherwhull/aircraft-dashboard/blob/feature/manage-minio-safety/CONFIGURATION.md)
+* [MinIO Setup](https://github.com/christopherwhull/aircraft-dashboard/blob/feature/manage-minio-safety/MINIO_SETUP.md)
