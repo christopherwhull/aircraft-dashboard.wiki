@@ -38,6 +38,9 @@ This page documents the most commonly used server API endpoints and their basic 
 - `GET /api/health`, `GET /api/server-status`, `GET /api/cache-status`
   - Health and runtime status endpoints; useful for automated checks and headless captures.
 
+- `GET /cache/tile-metadata?layer=...&z=...&x=...&y=...` (tile proxy admin)
+  - Returns the cached tile metadata JSON (if present) or basic file information for a specific cached tile. Use this to inspect `sourceUrl`, `upstreamService` and other provenance fields when debugging the tile cache.
+
 - `POST /api/restart`
   - Controlled restart endpoint for CI/ops. Requires `RESTART_API_TOKEN` environment variable to be set on the server.
 

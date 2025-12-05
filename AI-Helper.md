@@ -39,3 +39,23 @@ If chart tiles show as blank or grey:
 - Releases: request version bump, CHANGELOG update, commit/tag/push.
 
 See `docs/AI_HELPER.md` for the full guide.
+
+## Dependencies
+- @aws-sdk/client-s3: ^3.937.0
+- acorn: ^8.15.0
+- archiver: ^7.0.1
+- aws-sdk: ^2.814.0
+- axios: ^1.13.2
+- body-parser: ^2.2.0
+- express: ^4.17.1
+- geotiff: ^2.1.4-beta.1
+- morgan: ^1.10.0
+- node-fetch: ^2.7.0
+- proj4: ^2.20.2
+- puppeteer: ^24.31.0
+- sharp: ^0.34.5
+- socket.io: ^4.0.1
+- winston: ^3.13.1
+- winston-daily-rotate-file: ^5.0.0
+- winston: ^3.13.1
+- winston-daily-rotate-file: ^5.0.0
