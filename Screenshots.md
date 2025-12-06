@@ -1,6 +1,6 @@
 # Screenshots & Visual Guide
 
-Visual tour of the AirSquawk dashboard with screenshots of all major features and tabs.
+Visual tour of the AirSquawk with screenshots of all major features and tabs.
 
 ## Taking Screenshots
 
@@ -126,6 +126,45 @@ Close-up of the control panel showing all filter options.
 ![Sectional Chart](screenshots/sectional-chart.png)
 ```
 Sectional chart without heatmap to show chart clarity.
+
+**LaPorte Indiana Aviation Charts:**
+Demonstration of FAA aviation chart layers over LaPorte, Indiana (41.6114°N, 86.7228°W).
+
+**VFR Terminal Chart:**
+```
+![LaPorte VFR Terminal](screenshots/laporte-faa-vfr-terminal.png)
+```
+VFR Terminal area chart showing airport layouts and airspace boundaries.
+
+**VFR Sectional Chart:**
+```
+![LaPorte VFR Sectional](screenshots/laporte-faa-vfr-sectional.png)
+```
+VFR Sectional chart showing broader navigation aids and landmarks.
+
+**IFR Area Low Chart:**
+```
+![LaPorte IFR Area Low](screenshots/laporte-faa-ifr-area-low.png)
+```
+IFR Area chart for low altitude operations with airways and fixes.
+
+**IFR Enroute High Chart:**
+```
+![LaPorte IFR Enroute High](screenshots/laporte-faa-ifr-enroute-high.png)
+```
+IFR Enroute chart for high altitude operations with jet routes.
+
+**ARTCC Boundaries:**
+```
+![LaPorte ARTCC Boundaries](screenshots/laporte-artcc-boundaries.png)
+```
+Air Route Traffic Control Center boundaries showing regional airspace divisions.
+
+**Cherry Point Weather Radar:**
+```
+![LaPorte Cherry Point Weather](screenshots/laporte-cherry-point-weather.png)
+```
+Weather radar overlay at Cherry Point, North Carolina showing precipitation patterns.
 
 ---
 
