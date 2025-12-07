@@ -4,7 +4,7 @@ Complete API reference for the AirSquawk Node.js server. This page documents all
 
 ## Overview
 
-**Base URL:** `http://localhost:3002/api`
+**Base URL:** `http://localhost:3002/api/`
 
 **Server:** Express.js on port 3002 (configurable)
 
@@ -12,69 +12,332 @@ Complete API reference for the AirSquawk Node.js server. This page documents all
 
 **Rate Limiting:** None (configurable in production)
 
-## Quick Reference
+---
 
-This page documents the most commonly used server API endpoints and their basic request/response shapes. Use these examples when calling endpoints directly, writing tests, or asking the AI to modify behavior.
+## Core Data Endpoints
 
-## Key endpoints
+### GET `/api/positions`
+Returns live aircraft positions within a specified time window.
 
-- `GET /api/heatmap-data?hours=<n>`
-  - Returns a 1nm grid heatmap for the requested past `<n>` hours.
-  - Response: `{ grid: [ { lat_min, lat_max, lon_min, lon_max, count }, ... ] }`.
+**Parameters:**
+- `hours` (number, optional): Hours to look back (default: 24)
 
-- `GET /api/positions?hours=<n>`
-  - Returns recent aircraft positions. The UI uses this for live markers; prefer small `hours` for live UX.
+**Response:**
+```json
+{
+  "aircraftCount": 42,
+  "positions": [
+    {
+      "hex": "A1B2C3",
+      "lat": 40.7128,
+      "lon": -74.0060,
+      "altitude": 35000,
+      "speed": 500,
+      "heading": 90,
+      "squawk": "1234",
+      "timestamp": 1700000000000,
+      "manufacturer": "Boeing",
+      "aircraft_model": "737-800",
+      "operator": "American Airlines"
+    }
+  ]
+}
+```
 
-- `GET /api/position-timeseries-live?minutes=<n>&resolution=<m>`
-  - Returns time-bucketed position counts and per-bucket aircraft lists for recent minutes.
+### GET `/api/heatmap-data`
+Returns aircraft position density aggregated into a 1 nautical mile grid.
 
-- `GET /api/track?hex=<hex>&minutes=<n>`
-  - Returns recent track points for an aircraft hex (short-tail drawing).
-  - Response: `{ track: [ { lat, lon, alt, timestamp }, ... ] }`.
+**Parameters:**
+- `hours` (number, optional): Hours to look back (default: 24)
 
-- `GET /api/flights` and `POST /api/flights/batch`
-  - `GET /api/flights` lists flights; fields may include `aircraft_model`, `manufacturer`, and `bodyType` when available.
-  - `POST /api/flights/batch` accepts `{ icao24: [...] }` and returns a lightweight batch of flight/enriched data (used to avoid many per-marker calls in the UI).
+**Response:**
+```json
+{
+  "grid": [
+    {
+      "lat_min": 40.0,
+      "lat_max": 41.0,
+      "lon_min": -75.0,
+      "lon_max": -74.0,
+      "count": 15
+    }
+  ],
+  "totalPositions": 1250,
+  "gridResolution": 1.0
+}
+```
 
-- `POST /api/aircraft/batch` and `GET /api/aircraft/:icao24`
-  - Batch and per-aircraft metadata endpoints for registration, model, and other lookup fields.
+### GET `/api/aircraft/:icao24`
+Returns detailed information for a specific aircraft.
 
-- `GET /api/squawk-transitions`
-  - Aggregated squawk transition data; returned records are enriched when type data is available.
+**Parameters:**
+- `icao24` (string, required): ICAO 24-bit hex identifier
 
-- `GET /api/airlines`, `GET /api/aircraft-types`, `GET /api/airline-database`
-  - Return reference lists used by the UI and enrichment flows.
+**Response:**
+```json
+{
+  "icao24": "A1B2C3",
+  "registration": "N123AA",
+  "manufacturer": "Boeing",
+  "model": "737-800",
+  "typecode": "B738",
+  "operator": "American Airlines",
+  "operator_icao": "AAL"
+}
+```
 
-- `GET /api/v1logos/:airlineCode` and `GET /api/v2logos/:airlineCode`
-  - Logo image endpoints used by the UI (calls return image content or 404).
+### POST `/api/aircraft/batch`
+Returns batch aircraft information for multiple ICAO identifiers.
 
-- `GET /api/health`, `GET /api/server-status`, `GET /api/cache-status`
-  - Health and runtime status endpoints; useful for automated checks and headless captures.
+**Request Body:**
+```json
+{
+  "icao24": ["A1B2C3", "B2C3D4", "C3D4E5"]
+}
+```
 
-- `GET /cache/tile-metadata?layer=...&z=...&x=...&y=...` (tile proxy admin)
-  - Returns the cached tile metadata JSON (if present) or basic file information for a specific cached tile. Use this to inspect `sourceUrl`, `upstreamService` and other provenance fields when debugging the tile cache.
+**Response:**
+```json
+{
+  "aircraft": [
+    {
+      "icao24": "A1B2C3",
+      "registration": "N123AA",
+      "manufacturer": "Boeing",
+      "model": "737-800",
+      "operator": "American Airlines"
+    }
+  ]
+}
+```
 
-- `POST /api/restart`
-  - Controlled restart endpoint for CI/ops. Requires `RESTART_API_TOKEN` environment variable to be set on the server.
+---
 
-## Enrichment fields (when present)
+## Airline & Logo Endpoints
 
-Many endpoints return enriched aircraft fields when the types database or the OpenSky aircraft DB contains that information. Common fields:
+### GET `/api/airlines`
+Returns the complete airline database with code mappings.
 
-- `manufacturer` — e.g. `"Boeing"`
-- `bodyType` — e.g. `"Narrow Body"`, `"Regional Jet"`
-- `aircraft_model` — e.g. `"Boeing 737-800"`
+**Response:**
+```json
+{
+  "AAL": {
+    "name": "American Airlines",
+    "icao": "AAL",
+    "iata": "AA",
+    "country": "United States"
+  }
+}
+```
 
-These appear on flight records, squawk records, and some position-timeseries responses where enrichment is merged.
+### GET `/api/v2logos/:code`
+Returns airline or manufacturer logo image.
+
+**Parameters:**
+- `code` (string, required): Airline code (IATA/ICAO) or manufacturer name
+
+**Response:** PNG/SVG image or 404 if not found
+
+---
+
+## Flight Tracking Endpoints
+
+### GET `/api/flights`
+Returns current active flights.
+
+**Response:**
+```json
+{
+  "flights": [
+    {
+      "hex": "A1B2C3",
+      "callsign": "UAL123",
+      "altitude": 35000,
+      "speed": 450,
+      "heading": 270,
+      "squawk": "1200",
+      "manufacturer": "Boeing",
+      "model": "737-800"
+    }
+  ]
+}
+```
+
+### POST `/api/flights/batch`
+Returns batch flight information for multiple aircraft.
+
+**Request Body:**
+```json
+{
+  "icao24": ["A1B2C3", "B2C3D4"]
+}
+```
+
+**Response:**
+```json
+{
+  "flights": [
+    {
+      "hex": "A1B2C3",
+      "callsign": "UAL123",
+      "manufacturer": "Boeing",
+      "model": "737-800"
+    }
+  ]
+}
+```
+
+### GET `/api/track`
+Returns historical track points for an aircraft.
+
+**Parameters:**
+- `hex` (string, required): Aircraft hex identifier
+- `minutes` (number, optional): Minutes to look back (default: 15)
+
+**Response:**
+```json
+{
+  "track": [
+    {
+      "lat": 40.7128,
+      "lon": -74.0060,
+      "alt": 35000,
+      "timestamp": 1700000000000
+    }
+  ]
+}
+```
+
+---
+
+## Analytics Endpoints
+
+### GET `/api/airline-stats`
+Returns airline activity statistics.
+
+**Response:**
+```json
+{
+  "totalFlights": 1250,
+  "airlines": [
+    {
+      "code": "AAL",
+      "name": "American Airlines",
+      "count": 45,
+      "percentage": 3.6
+    }
+  ]
+}
+```
+
+### GET `/api/squawk-transitions`
+Returns squawk code transition data.
+
+**Response:**
+```json
+{
+  "transitions": [
+    {
+      "hex": "A1B2C3",
+      "from": "1200",
+      "to": "7500",
+      "timestamp": 1700000000000,
+      "manufacturer": "Boeing"
+    }
+  ]
+}
+```
+
+### GET `/api/reception-range`
+Returns reception range analysis data.
+
+**Response:**
+```json
+{
+  "range": {
+    "maxDistance": 250.5,
+    "avgDistance": 45.2,
+    "totalAircraft": 1250
+  }
+}
+```
+
+---
+
+## System Status Endpoints
+
+### GET `/api/health`
+Returns basic system health status.
+
+**Response:**
+```json
+{
+  "status": "healthy",
+  "timestamp": 1700000000000,
+  "uptime": 3600
+}
+```
+
+### GET `/api/server-status`
+Returns detailed server performance metrics.
+
+**Response:**
+```json
+{
+  "memory": {
+    "used": 150000000,
+    "total": 500000000,
+    "percentage": 30
+  },
+  "cpu": {
+    "usage": 15.5
+  },
+  "cache": {
+    "hits": 1250,
+    "misses": 45
+  }
+}
+```
+
+### GET `/api/cache-status`
+Returns cache statistics and status.
+
+**Response:**
+```json
+{
+  "positionCache": {
+    "entries": 1250,
+    "size": "2.5MB",
+    "oldest": 1700000000000
+  },
+  "aircraftCache": {
+    "entries": 500,
+    "hits": 9500,
+    "misses": 250
+  }
+}
+```
+
+### GET `/api/config`
+Returns current UI configuration.
+
+**Response:**
+```json
+{
+  "mapCenter": [40.7128, -74.0060],
+  "defaultZoom": 8,
+  "tileLayer": "arcgis-street",
+  "heatmapOpacity": 0.7
+}
+```
+
+---
 
 ## WebSocket Events
 
 **Connection:** `ws://localhost:3002`
 
 **Protocol:** Socket.io
-
-### Client → Server Events
-None currently implemented (unidirectional server → client)
 
 ### Server → Client Events
 
@@ -126,67 +389,20 @@ Emitted when an aircraft is no longer visible (5 minute timeout).
 }
 ```
 
-## Notes for developers
+---
 
-- Prefer the batch endpoints (`/api/flights/batch`, `/api/aircraft/batch`) for UI enrichment to avoid S3 scans or per-marker requests.
-- Use `/api/track` and `positionCache` for short-tail drawing in the client; the endpoint is optimized to read from in-memory cache rather than heavy S3 operations.
-- When adding/changing endpoints, update `lib/api-routes.js`, then update this page and `docs/AI_HELPER.md` so the AI assistant and the wiki stay in sync.
+## Notes for Developers
 
-## Example Requests
-
-### curl Examples
-
-**Get current positions:**
-```bash
-curl "http://localhost:3002/api/positions?hours=1" | jq
-```
-
-**Get aircraft track:**
-```bash
-curl "http://localhost:3002/api/track?hex=a0a644&minutes=15" | jq
-```
-
-**Get heatmap data:**
-```bash
-curl "http://localhost:3002/api/heatmap-data?hours=24" | jq
-```
-
-**Batch aircraft lookup:**
-```bash
-curl -X POST http://localhost:3002/api/aircraft/batch \
-  -H "Content-Type: application/json" \
-  -d '{"icao24":["a0a644","abc123"]}' | jq
-```
-
-### JavaScript Examples
-
-**Fetch positions:**
-```javascript
-const response = await fetch('/api/positions?hours=1');
-const positions = await response.json();
-console.log(`Found ${positions.length} aircraft`);
-```
-
-**WebSocket connection:**
-```javascript
-const socket = io('http://localhost:3002');
-
-socket.on('live-update', (data) => {
-    console.log(`Received ${data.aircraft.length} aircraft`);
-    updateMap(data.aircraft);
-});
-
-socket.on('new-flight', (flight) => {
-    console.log(`New flight: ${flight.callsign} (${flight.hex})`);
-});
-```
+- Prefer batch endpoints (`/api/flights/batch`, `/api/aircraft/batch`) for UI enrichment to avoid excessive API calls
+- Use `/api/track` for aircraft trail drawing - optimized for in-memory cache access
+- Grid layout uses 1 nautical mile resolution for heatmap density calculations
+- Logo endpoints support both airline codes and manufacturer names for fallback
 
 ## See Also
 
 - [Data Flow Architecture](Data-Flow-Architecture) - Complete system data flow
 - [Aircraft Tracker](Aircraft-Tracker) - Data source feeding the API
-- [Tile Server API](Tile-Server-API) - Separate GeoTIFF tile server API
+- [Tile Server API](Tile-Server-API) - Aviation chart tile serving
 - [Cache Status](Cache_Status) - Understanding cache behavior
 - [Heatmap Guide](Heatmap) - Heatmap endpoint usage
-- [Positions](Positions) - Position data details
 

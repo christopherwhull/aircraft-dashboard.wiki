@@ -1,10 +1,10 @@
 # Aircraft Tracker
 
-The **Aircraft Tracker** (`aircraft_tracker.py`) is a Python service that monitors aircraft positions from PiAware, enriches the data, and uploads it to S3 storage for long-term analysis.
+The **Aircraft Tracker** (`aircraft-tracker.py`) is a Python service that monitors aircraft positions from PiAware, enriches the data, and uploads it to S3 storage for long-term analysis.
 
 ## Overview
 
-The tracker is the bridge between your PiAware receiver and the AirSquawk dashboard. It continuously polls PiAware's JSON feed, processes aircraft data, and stores it in MinIO/S3 for historical analysis.
+The tracker is the bridge between your PiAware receiver and the AirSquawk. It continuously polls PiAware's JSON feed, processes aircraft data, and stores it in MinIO/S3 for historical analysis.
 
 ## Key Features
 
@@ -28,7 +28,7 @@ The tracker is the bridge between your PiAware receiver and the AirSquawk dashbo
        ↓
 ┌─────────────────────┐
 │ Aircraft Tracker    │
-│ (aircraft_tracker.py)│
+│ (aircraft-tracker.py)│
 ├─────────────────────┤
 │ • Poll PiAware      │
 │ • Enrich data       │
@@ -51,7 +51,7 @@ The tracker reads configuration from `config.js` via the `config_reader.py` modu
 
 ```bash
 # Command line (overrides config.js)
-python aircraft_tracker.py --piaware-url http://piaware.local:8080 \
+python aircraft-tracker.py --piaware-url http://piaware.local:8080 \
     --s3-bucket piaware-history \
     --upload-interval 300
 ```
@@ -182,7 +182,7 @@ docker run -d \
     -e PIAWARE_URL=http://piaware.local:8080 \
     -e S3_BUCKET=piaware-history \
     -v /var/log/aircraft:/logs \
-    airsquawk/tracker:latest
+    aircraft-dashboard/tracker:latest
 ```
 
 ## Monitoring

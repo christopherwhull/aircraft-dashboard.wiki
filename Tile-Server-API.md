@@ -1,31 +1,31 @@
-# Tile Server API
+# Tile Proxy Server API
 
-The **GeoTIFF Tile Server** (`geotiff-server.js`) serves FAA aviation sectional charts as XYZ map tiles for use in Leaflet and other mapping libraries.
+The **Tile Proxy Server** (`tile-proxy-server.js`) serves map tiles from various providers with local caching for improved performance. Supports FAA aviation charts via ArcGIS, OpenStreetMap, and other base map providers.
 
 ## Overview
 
-The tile server runs on port **3003** (configurable) and provides on-the-fly tile generation from high-resolution GeoTIFF sectional charts. It includes caching, reprojection, and W3C logging.
+The tile proxy server runs on port **3004** (configurable) and provides on-the-fly tile caching from remote map services. It includes disk caching, request throttling, and support for multiple tile formats.
 
 ## Architecture
 
 ```
 ┌──────────────────┐
-│  FAA GeoTIFF     │
-│  Sectional Charts│
-│  • Chicago SEC   │
-│  • Detroit SEC   │
-│  • Green Bay SEC │
+│  Remote Tile     │
+│  Providers       │
+│  • ArcGIS FAA    │
+│  • OpenStreetMap │
+│  • CartoDB       │
 └────────┬─────────┘
-         │ File System
+         │ HTTP
          ↓
 ┌──────────────────────┐
-│  GeoTIFF Tile Server │
-│  (Port 3003)         │
+│  Tile Proxy Server   │
+│  (Port 3004)         │
 ├──────────────────────┤
-│ • Tile generation    │
-│ • Reprojection       │
-│ • Caching (5GB)      │
-│ • Sharp processing   │
+│ • Request routing    │
+│ • Disk caching       │
+│ • Rate limiting      │
+│ • Error handling     │
 └────────┬─────────────┘
          │ HTTP
          ↓
@@ -39,15 +39,226 @@ The tile server runs on port **3003** (configurable) and provides on-the-fly til
 ## Base URL
 
 ```
-http://localhost:3003
+http://localhost:3004/tile/
 ```
 
-## Endpoints
+## Supported Tile Layers
 
-### 1. Get Tile
-**GET** `/tiles/:chart/:z/:x/:y.png`
+### FAA Aviation Charts (ArcGIS)
 
-Returns a 256×256 PNG tile for the specified chart and coordinates.
+#### VFR Terminal Area
+**URL:** `/tile/vfr-terminal/{z}/{x}/{y}`
+- **Source:** ArcGIS FAA VFR Terminal MapServer
+- **Coverage:** Airport approach and departure areas
+- **Max Zoom:** 12
+- **Format:** PNG
+- **Usage:**
+```javascript
+L.tileLayer('http://localhost:3004/tile/vfr-terminal/{z}/{x}/{y}', {
+    maxZoom: 12,
+    attribution: 'FAA VFR Terminal'
+}).addTo(map);
+```
+
+#### VFR Sectional
+**URL:** `/tile/vfr-sectional/{z}/{x}/{y}`
+- **Source:** ArcGIS FAA VFR Sectional MapServer
+- **Coverage:** En-route navigation charts
+- **Max Zoom:** 12
+- **Format:** PNG
+
+#### IFR Area Low
+**URL:** `/tile/ifr-arealow/{z}/{x}/{y}`
+- **Source:** ArcGIS FAA IFR Area Low MapServer
+- **Coverage:** Low altitude instrument procedures
+- **Max Zoom:** 12
+- **Format:** PNG
+
+#### IFR Enroute High
+**URL:** `/tile/ifr-enroute-high/{z}/{x}/{y}`
+- **Source:** ArcGIS FAA IFR High MapServer
+- **Coverage:** High altitude airways
+- **Max Zoom:** 12
+- **Format:** PNG
+
+### General Base Maps
+
+#### OpenStreetMap
+**URL:** `/tile/osm/{z}/{x}/{y}.png`
+- **Source:** OpenStreetMap tile server
+- **Coverage:** Worldwide
+- **Max Zoom:** 19
+- **Format:** PNG
+
+#### Carto Voyager
+**URL:** `/tile/carto/{z}/{x}/{y}{r}.png`
+- **Source:** CartoDB Voyager tiles
+- **Coverage:** Worldwide
+- **Max Zoom:** 20
+- **Format:** PNG
+- **Retina:** Supports {r} for retina tiles
+
+#### OpenTopoMap
+**URL:** `/tile/opentopo/{z}/{x}/{y}.png`
+- **Source:** OpenTopoMap
+- **Coverage:** Worldwide topographic
+- **Max Zoom:** 17
+- **Format:** PNG
+
+### ArcGIS Base Maps
+
+#### World Imagery
+**URL:** `/tile/arcgis-imagery/{z}/{y}/{x}`
+- **Source:** ArcGIS World Imagery
+- **Coverage:** Worldwide satellite/aerial
+- **Max Zoom:** 23
+- **Format:** JPEG/PNG
+- **Note:** Uses {y}/{x} coordinate order (TMS)
+
+#### World Street Map
+**URL:** `/tile/arcgis-street/{z}/{y}/{x}`
+- **Source:** ArcGIS World Street Map
+- **Coverage:** Worldwide streets
+- **Max Zoom:** 23
+- **Format:** PNG
+- **Note:** Uses {y}/{x} coordinate order (TMS)
+
+#### World Topo Map
+**URL:** `/tile/arcgis-topo/{z}/{y}/{x}`
+- **Source:** ArcGIS World Topographic
+- **Coverage:** Worldwide topographic
+- **Max Zoom:** 23
+- **Format:** PNG
+- **Note:** Uses {y}/{x} coordinate order (TMS)
+
+## Caching System
+
+### Disk Cache
+- **Location:** `./tile_cache/` directory
+- **Structure:** `{layer}/{z}/{x}/{y}.png`
+- **Max Size:** 5GB (configurable via `TILE_CACHE_MAX_BYTES`)
+- **Pruning:** Automatic cleanup every hour
+- **Metadata:** Stores source URL and timestamp
+
+### Cache Statistics
+- **Endpoint:** `GET /cache/stats`
+- **Returns:** Cache hit/miss ratios, size, file counts
+
+### Cache Management
+- **Clear Cache:** `POST /cache/clear`
+- **Clear Layer:** `POST /cache/clear/{layer}`
+
+## Configuration
+
+### Environment Variables
+```bash
+PORT=3004                                    # Server port
+TILE_CACHE_DIR=./tile_cache                  # Cache directory
+TILE_CACHE_MAX_BYTES=5368709120             # 5GB max cache
+CACHE_PRUNE_INTERVAL_MS=3600000             # 1 hour prune interval
+REQUEST_TIMEOUT_MS=10000                    # 10 second timeout
+MAX_CONCURRENT_REQUESTS=10                  # Request throttling
+```
+
+### Layer Configuration
+Each tile layer is configured in the server code with:
+- Upstream URL pattern
+- Coordinate system (XYZ vs TMS)
+- File extension
+- Request headers
+- Error handling
+
+## Usage in Leaflet
+
+### Basic Setup
+```javascript
+// FAA VFR Sectional with aviation charts
+const aviationLayer = L.tileLayer('http://localhost:3004/tile/vfr-sectional/{z}/{x}/{y}', {
+    maxZoom: 12,
+    attribution: 'FAA Aviation Charts'
+});
+
+// OpenStreetMap base layer
+const osmLayer = L.tileLayer('http://localhost:3004/tile/osm/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: 'OpenStreetMap contributors'
+});
+
+// Layer control
+const baseLayers = {
+    "OpenStreetMap": osmLayer,
+    "FAA VFR Sectional": aviationLayer
+};
+
+L.control.layers(baseLayers).addTo(map);
+```
+
+### Layer Groups
+```javascript
+// Aviation overlay on street map
+const streetMap = L.tileLayer('http://localhost:3004/tile/arcgis-street/{z}/{y}/{x}');
+const aviationCharts = L.tileLayer('http://localhost:3004/tile/vfr-terminal/{z}/{x}/{y}', {
+    opacity: 0.7
+});
+
+streetMap.addTo(map);
+aviationCharts.addTo(map);
+```
+
+## Performance Features
+
+### Request Optimization
+- **Concurrent Requests:** Limited to prevent overwhelming upstream servers
+- **Timeout Handling:** 10-second timeout with retry logic
+- **Error Recovery:** Fallback to cached tiles on upstream failure
+
+### Cache Efficiency
+- **Hit Rate Monitoring:** Tracks cache performance
+- **LRU Pruning:** Removes least recently used tiles
+- **Size Limits:** Prevents disk space exhaustion
+
+### Monitoring
+- **Health Check:** `GET /health`
+- **Cache Stats:** `GET /cache/stats`
+- **Request Logs:** W3C formatted access logs
+
+## Troubleshooting
+
+### Common Issues
+
+#### Tiles Not Loading
+1. Check server is running: `curl http://localhost:3004/health`
+2. Verify cache directory exists and is writable
+3. Check upstream service availability
+
+#### Cache Issues
+1. Clear cache: `curl -X POST http://localhost:3004/cache/clear`
+2. Check disk space: `df -h`
+3. Monitor cache stats: `curl http://localhost:3004/cache/stats`
+
+#### Coordinate System Problems
+- ArcGIS layers use TMS coordinates ({z}/{y}/{x})
+- OSM/Carto use XYZ coordinates ({z}/{x}/{y})
+- Verify correct coordinate order in Leaflet configuration
+
+## Development
+
+### Adding New Layers
+1. Add layer configuration to `tile-proxy-server.js`
+2. Test tile URLs manually
+3. Update documentation
+4. Test in Leaflet application
+
+### Cache Debugging
+- Use `/cache/tile-metadata/{layer}/{z}/{x}/{y}` to inspect cached tile info
+- Check server logs for upstream request failures
+- Monitor cache hit/miss ratios
+
+## See Also
+
+- [Data Flow Architecture](Data-Flow-Architecture) - System overview
+- [API](API) - Main API endpoints
+- [Heatmap](Heatmap) - Heatmap usage guide
 
 **Parameters:**
 - `chart` (string): Chart identifier (`chicago`, `detroit`, `greenbay`)
@@ -380,9 +591,9 @@ After=network.target
 
 [Service]
 Type=simple
-User=airsquawk
-WorkingDirectory=/opt/airsquawk
-ExecStart=/usr/bin/node /opt/airsquawk/geotiff-server.js
+User=aircraft-dashboard
+WorkingDirectory=/opt/aircraft-dashboard
+ExecStart=/usr/bin/node /opt/aircraft-dashboard/tile-proxy-server.js
 Restart=always
 Environment=NODE_ENV=production
 

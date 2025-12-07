@@ -6,7 +6,7 @@ Complete data flow diagram showing how aircraft data moves from SDR through PiAw
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
-│                         AirSquawk Architecture                            │
+│                         AirSquawk Architecture                           │
 └──────────────────────────────────────────────────────────────────────────┘
 
    ┌─────────────┐
@@ -80,11 +80,217 @@ Complete data flow diagram showing how aircraft data moves from SDR through PiAw
    └─────────────────────────────┘
 
    ┌─────────────────────────────┐
-   │  GeoTIFF Tile Server        │  Aviation Charts
-   │  geotiff-server.js          │
-   │  Port 3003                  │  (Optional overlay)
+   │  Tile Proxy Server          │  Aviation Charts & Base Maps
+   │  tile-proxy-server.js       │
+   │  Port 3004                  │  ArcGIS, OSM, FAA Charts
    └─────────────────────────────┘
 ```
+
+## Data Sources
+
+### 1. Live Aircraft Positions (`/api/positions`)
+- **Source**: Real-time position cache from aircraft tracker
+- **Data**: Live aircraft positions with lat/lon coordinates, altitude, speed, heading
+- **Update Frequency**: Continuous (via aircraft tracker polling PiAware)
+- **Time Window**: Configurable (default 24 hours, supports custom hours)
+- **Format**: JSON array of position objects with aircraft metadata
+
+### 2. Historical Heatmap Data (`/api/heatmap-data`)
+- **Source**: Position cache aggregated into grid cells
+- **Data**: Aircraft position density aggregated into 1nm × 1nm grid cells
+- **Grid Size**: 1 nautical mile squares (~0.0167° × ~0.0167°)
+- **Purpose**: Visual density heatmap showing flight patterns
+- **Format**: JSON with grid cell boundaries and position counts
+
+### 3. Aircraft Enrichment Data (`/api/aircraft/batch`, `/api/aircraft/:icao24`)
+- **Source**: S3-stored aircraft database (236K+ aircraft records)
+- **Data**: Aircraft type, registration, manufacturer, operator/airline
+- **Purpose**: Provides aircraft metadata for icons and tooltips
+- **Cache**: Client-side TTL cache (60 seconds) to reduce API calls
+
+### 4. Airline Database (`/api/airlines`)
+- **Source**: Static airline code mapping database
+- **Data**: Airline name ↔ IATA/ICAO code mappings (e.g., "American Airlines" → "AAL")
+- **Purpose**: Logo lookup and airline identification
+- **Format**: JSON object with airline codes as keys
+
+### 5. Logo Assets (`/api/v2logos/:code`)
+- **Source**: S3-stored manufacturer and airline logos
+- **Data**: PNG/SVG logo files keyed by airline codes or manufacturer names
+- **Purpose**: Aircraft icon display on heatmap
+- **Fallback**: Generic aircraft SVG if logo not found
+
+### 6. Flight Tracking (`/api/flight`, `/api/flights/batch`)
+- **Source**: Position history analysis
+- **Data**: Individual flight paths, squawk codes, altitude profiles
+- **Purpose**: Detailed aircraft tracking and flight history
+- **Features**: Bearing/distance calculations, altitude tracking
+
+### 7. Squawk Code Lookup (`/api/squawk`)
+- **Source**: Recent position data analysis
+- **Data**: Current transponder codes for active aircraft
+- **Purpose**: Emergency/safety monitoring (1200=emergency, 7500=hijack, etc.)
+- **Format**: JSON with squawk codes per aircraft
+
+## Tile Proxy Server Architecture
+
+### Server Details
+- **File**: `tile-proxy-server.js`
+- **Port**: 3004 (configurable via PORT env var)
+- **Purpose**: Local caching proxy for map tiles to reduce bandwidth and improve performance
+
+### Supported Tile Sources
+
+#### Aviation Charts (FAA via ArcGIS)
+- **VFR Terminal Area**: `http://localhost:3004/tile/vfr-terminal/{z}/{x}/{y}`
+  - Source: ArcGIS FAA VFR Terminal MapServer
+  - Coverage: Airport approach/departure areas
+  - Max Zoom: 12
+
+- **VFR Sectional**: `http://localhost:3004/tile/vfr-sectional/{z}/{x}/{y}`
+  - Source: ArcGIS FAA VFR Sectional MapServer
+  - Coverage: En-route navigation charts
+  - Max Zoom: 12
+
+- **IFR Area Low**: `http://localhost:3004/tile/ifr-arealow/{z}/{x}/{y}`
+  - Source: ArcGIS FAA IFR Area Low MapServer
+  - Coverage: Low altitude instrument procedures
+  - Max Zoom: 12
+
+- **IFR Enroute High**: `http://localhost:3004/tile/ifr-enroute-high/{z}/{x}/{y}`
+  - Source: ArcGIS FAA IFR High MapServer
+  - Coverage: High altitude airways
+  - Max Zoom: 12
+
+#### General Base Maps
+- **OpenStreetMap**: `http://localhost:3004/tile/osm/{z}/{x}/{y}.png`
+- **Carto Voyager**: `http://localhost:3004/tile/carto/{z}/{x}/{y}{r}.png`
+- **OpenTopoMap**: `http://localhost:3004/tile/opentopo/{z}/{x}/{y}.png`
+
+#### ArcGIS Base Maps
+- **World Imagery**: `http://localhost:3004/tile/arcgis-imagery/{z}/{x}/{y}`
+- **World Street Map**: `http://localhost:3004/tile/arcgis-street/{z}/{x}/{y}`
+- **World Topo Map**: `http://localhost:3004/tile/arcgis-topo/{z}/{x}/{y}`
+
+### Caching System
+- **Cache Location**: `./tile_cache/` directory (configurable)
+- **Cache Size**: 5GB default (configurable via TILE_CACHE_MAX_BYTES)
+- **Pruning**: Automatic cleanup every hour (configurable)
+- **Format**: Disk-backed with file path structure: `{layer}/{z}/{x}/{y}.png`
+
+### Configuration
+- **Environment Variables**:
+  - `PORT`: Server port (default: 3004)
+  - `TILE_CACHE_DIR`: Cache directory (default: './tile_cache')
+  - `TILE_CACHE_MAX_BYTES`: Max cache size in bytes (default: 5GB)
+  - `CACHE_PRUNE_INTERVAL_MS`: Prune interval (default: 1 hour)
+
+## Grid Layout System
+
+### 1 Nautical Mile Grid
+The heatmap system uses a **1 nautical mile (1nm) grid** for aggregating aircraft position density:
+
+- **Grid Cell Size**: 1nm × 1nm squares
+- **Coordinate Conversion**: 1° latitude ≈ 60 nautical miles
+- **Longitude Adjustment**: Cosine of latitude for accurate sizing
+- **Resolution**: ~0.0167° × ~0.0167° at mid-latitudes
+
+### Grid Calculation Algorithm
+```javascript
+// Convert lat/lon to grid coordinates
+function latLonToGrid(lat, lon) {
+  const nmPerDegreeLat = 60; // 1° lat = 60 nm
+  const nmPerDegreeLon = 60 * Math.cos(lat * Math.PI / 180); // Adjust for latitude
+
+  const gridLat = Math.floor(lat * nmPerDegreeLat);
+  const gridLon = Math.floor(lon * nmPerDegreeLon);
+
+  return { gridLat, gridLon };
+}
+
+// Grid cell boundaries
+function getGridBounds(gridLat, gridLon) {
+  const lat_min = gridLat / 60;
+  const lat_max = (gridLat + 1) / 60;
+  const lon_min = gridLon / (60 * Math.cos((gridLat / 60) * Math.PI / 180));
+  const lon_max = (gridLon + 1) / (60 * Math.cos((gridLat / 60) * Math.PI / 180));
+
+  return { lat_min, lat_max, lon_min, lon_max };
+}
+```
+
+### Database Architecture
+
+#### S3 Object Storage
+- **Primary Storage**: MinIO S3-compatible server (port 9000)
+- **Buckets**:
+  - `piaware-history/`: Historical position data
+  - `active-flights/`: Current flight tracking
+  - `airline-logos/`: Logo assets for aircraft icons
+  - `media-pack/`: Static assets and documentation
+
+#### Aircraft Database
+- **Source**: OpenSky Network aircraft database
+- **Size**: 236,000+ aircraft records
+- **Fields**: ICAO hex, registration, manufacturer, model, operator
+- **Update Frequency**: Monthly updates
+- **Storage**: JSON files in S3
+
+#### Position History
+- **Structure**: `positions/YYYY/MM/DD/HH/positions_*.json`
+- **Retention**: 7 days in memory cache, indefinite in S3
+- **Compression**: Gzip for storage efficiency
+- **Indexing**: Time-based partitioning for fast queries
+
+## Remote Data Sources
+
+### FAA Aviation Charts (via ArcGIS)
+- **Provider**: Federal Aviation Administration
+- **Service**: ArcGIS REST API MapServers
+- **Charts Available**:
+  - VFR Terminal Area Charts
+  - VFR Sectional Charts
+  - IFR Area Charts (Low/High)
+- **Update Frequency**: As published by FAA
+- **Access**: Public API (no authentication required)
+
+### OpenSky Network
+- **Aircraft Database**: Free aircraft registration database
+- **Coverage**: Global aircraft registry
+- **Update Frequency**: Monthly
+- **License**: Open data license
+
+### Base Map Providers
+- **OpenStreetMap**: Open-source world map
+- **CartoDB**: Styled base maps (Voyager)
+- **OpenTopoMap**: Topographic mapping
+- **ArcGIS**: Esri's world imagery and street maps
+
+## Performance Optimizations
+
+### Caching Strategy
+- **Tile Cache**: 5GB disk cache for map tiles
+- **Position Cache**: 7-day in-memory position history
+- **Aircraft Cache**: TTL-based enrichment caching
+- **Logo Cache**: Browser-side logo caching
+
+### Data Processing
+- **Batch Operations**: Prefer batch API calls over individual requests
+- **Compression**: Gzip compression for JSON responses
+- **Pagination**: Limit result sets for large datasets
+- **Async Processing**: Non-blocking I/O operations
+
+## Configuration Files
+
+### Server Configuration
+- `config.js`: Main server settings
+- Environment variables for ports, cache sizes, S3 endpoints
+- Database connection strings and API keys
+
+### Client Configuration
+- `public/config.js`: UI settings and defaults
+- Map center coordinates and zoom levels
+- Tile layer preferences and opacity settings
 
 ## Detailed Data Flow
 
